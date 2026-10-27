@@ -27,10 +27,17 @@ class OnenoteLightRagReconciler
         private OnenotePageUploadQueue $queue,
     ) {}
 
-    public function run(): OnenoteLightRagSyncReport
+    public function run(?string $lightragInstance = null): OnenoteLightRagSyncReport
     {
         $report = new OnenoteLightRagSyncReport;
-        $pages = OnenoteRagPage::query()->orderBy('id')->get();
+        $report->instance = $lightragInstance;
+        $pages = OnenoteRagPage::query()
+            ->when(
+                is_string($lightragInstance) && $lightragInstance !== '',
+                fn ($query) => $query->where('lightrag_instance', $lightragInstance),
+            )
+            ->orderBy('id')
+            ->get();
         if ($pages->isEmpty()) {
             $report->empty = true;
 
@@ -218,6 +225,23 @@ class OnenoteLightRagReconciler
             return;
         }
 
+        if ($record->status === OnenoteRagStatus::Failed) {
+            $instance = $record->lightrag_instance;
+            if (! is_string($instance) || $instance === '') {
+                return;
+            }
+
+            $modified = is_string($remote['lastModifiedAt'] ?? null) ? $remote['lastModifiedAt'] : null;
+            $changed = is_string($modified)
+                && $modified !== ''
+                && $record->source_modified_at !== null
+                && ! OnenoteSourceModifiedAt::same($record->source_modified_at, $modified);
+
+            $this->enqueue($report, $record, $record->section_id, $sectionName, $remote, $instance, $changed, true);
+
+            return;
+        }
+
         $modified = $remote['lastModifiedAt'] ?? null;
         if (! is_string($modified) || $modified === '') {
             return;
@@ -260,6 +284,7 @@ class OnenoteLightRagReconciler
         array $remote,
         string $instance,
         bool $refresh = false,
+        bool $retry = false,
     ): void {
         $queued = $this->queue->queue(
             actorId: null,
@@ -279,6 +304,12 @@ class OnenoteLightRagReconciler
 
         if ($queued === null) {
             $report->skipped++;
+
+            return;
+        }
+
+        if ($retry) {
+            $report->retried++;
 
             return;
         }

@@ -12,6 +12,8 @@ final class OnenoteLightRagSyncReport
 
     public int $queuedNew = 0;
 
+    public int $retried = 0;
+
     public int $deleted = 0;
 
     public int $baselined = 0;
@@ -25,6 +27,8 @@ final class OnenoteLightRagSyncReport
     public bool $empty = false;
 
     public bool $started = false;
+
+    public ?string $instance = null;
 
     /** @var list<string> */
     public array $failures = [];
@@ -42,6 +46,10 @@ final class OnenoteLightRagSyncReport
                 : 'OneNote-RAG-Abgleich fehlgeschlagen.',
         ];
 
+        if (is_string($this->instance) && $this->instance !== '') {
+            $lines[] = 'Instanz: '.$this->instance;
+        }
+
         if ($this->empty) {
             $lines[] = 'Keine indexierten OneNote-Seiten.';
 
@@ -52,6 +60,7 @@ final class OnenoteLightRagSyncReport
             $lines[] = 'Seiten unverändert: '.$this->unchanged;
             $lines[] = 'Seiten zur Aktualisierung eingereiht: '.$this->queuedUpdates;
             $lines[] = 'Seiten neu eingereiht: '.$this->queuedNew;
+            $lines[] = 'Seiten erneut eingereiht: '.$this->retried;
             $lines[] = 'Seiten gelöscht: '.$this->deleted;
 
             if ($this->baselined > 0) {
